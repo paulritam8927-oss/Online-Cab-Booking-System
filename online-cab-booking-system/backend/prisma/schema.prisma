@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum RideStatus {
+  Pending
+  Accepted
+  Declined
+  Started
+  Completed
+  Cancelled
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  phone     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rides Ride[]
+
+  @@map("Users")
+}
+
+model Driver {
+  id          String   @id @default(uuid())
+  name        String
+  email       String   @unique
+  phone       String   @unique
+  password    String
+  isAvailable Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  vehicle  Vehicle?
+  rides    Ride[]
+  declines RideDecline[]
+
+  @@map("Drivers")
+}
+
+model Vehicle {
+  id            String   @id @default(uuid())
+  driverId      String   @unique
+  vehicleNumber String   @unique
+  vehicleType   String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@map("Vehicles")
+}
+
+model Ride {
+  id                  String     @id @default(uuid())
+  userId              String
+  driverId            String?
+  pickupLocation      String
+  destinationLocation String
+  status              RideStatus @default(Pending)
+  acceptedAt          DateTime?
+  startedAt           DateTime?
+  completedAt         DateTime?
+  cancelledAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  driver   Driver?       @relation(fields: [driverId], references: [id], onDelete: SetNull)
+  declines RideDecline[]
+
+  @@index([status])
+  @@index([userId])
+  @@index([driverId])
+  @@map("Rides")
+}
+
+model RideDecline {
+  id        String   @id @default(uuid())
+  rideId    String
+  driverId  String
+  createdAt DateTime @default(now())
+
+  ride   Ride   @relation(fields: [rideId], references: [id], onDelete: Cascade)
+  driver Driver @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@unique([rideId, driverId])
+  @@index([driverId])
+  @@map("RideDeclines")
+}

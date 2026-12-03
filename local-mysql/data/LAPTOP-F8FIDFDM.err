@@ -1,0 +1,7 @@
+2026-12-01T12:27:04.596138Z 0 [System] [MY-015017] [Server] MySQL Server Initialization - start.
+2026-12-01T12:27:04.658158Z 0 [System] [MY-013169] [Server] C:\Users\RITAMP~1\AppData\Local\Temp\mysqlmsn\binaries\9.7.4\mysql\bin\mysqld.exe (mysqld 9.7.4) initializing of server in progress as process 25844
+2026-12-01T12:27:04.658439Z 0 [System] [MY-015150] [Server] Server version with update: '9.7.4.0'
+2026-12-01T12:27:04.713543Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-01T12:27:05.027430Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-01T12:27:05.994451Z 6 [Warning] [MY-010453] [Server] root@localhost is created with an empty password ! Please consider switching off the --initialize-insecure option.
+2026-12-01T12:27:07.386679Z 0 [System] [MY-015018] [Server] MySQL Server Initialization - end.
