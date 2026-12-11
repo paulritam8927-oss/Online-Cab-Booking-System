@@ -1,0 +1,38 @@
+services:
+  # Backend API + Socket.IO Web Service
+  - type: web
+    name: cab-booking-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install && npx prisma generate && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false # Paste your MySQL connection string (e.g., from Aiven, TiDB Cloud, or Railway)
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CLIENT_URL
+        sync: false # Set to your Render frontend URL, e.g. https://cab-booking-frontend.onrender.com
+
+  # Frontend React Static Site
+  - type: web
+    name: cab-booking-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false # Set to https://<your-backend-service>.onrender.com/api
+      - key: VITE_SOCKET_URL
+        sync: false # Set to https://<your-backend-service>.onrender.com
