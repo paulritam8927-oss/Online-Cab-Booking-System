@@ -3,7 +3,7 @@ services:
   - type: web
     name: cab-booking-backend
     runtime: node
-    rootDir: backend
+    rootDir: online-cab-booking-system/backend
     plan: free
     buildCommand: npm install && npx prisma generate && npx prisma migrate deploy
     startCommand: npm start
@@ -26,13 +26,13 @@ services:
       - key: BREVO_SENDER_EMAIL
         sync: false # Verified sender email in Brevo
       - key: BREVO_SENDER_NAME
-        value: SwiftCab
+        value: OCBS
 
   # Frontend React Static Site
   - type: web
     name: cab-booking-frontend
     runtime: static
-    rootDir: frontend
+    rootDir: online-cab-booking-system/frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
     routes:
