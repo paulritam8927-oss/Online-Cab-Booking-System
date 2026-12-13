@@ -14,12 +14,68 @@ const registerUser = async (req, res, next) => {
   }
 };
 
+const requestUserRegisterOtp = async (req, res, next) => {
+  try {
+    const result = await authService.requestUserRegisterOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: result.emailSent
+        ? 'OTP has been sent to your email address.'
+        : 'OTP generated successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyUserRegisterOtp = async (req, res, next) => {
+  try {
+    const result = await authService.verifyUserRegisterOtp(req.body);
+    res.status(201).json({
+      success: true,
+      message: 'OTP verified. User registered successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const loginUser = async (req, res, next) => {
   try {
     const result = await authService.loginUser(req.body);
     res.status(200).json({
       success: true,
       message: 'User logged in successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const requestUserLoginOtp = async (req, res, next) => {
+  try {
+    const result = await authService.requestUserLoginOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: result.emailSent
+        ? 'OTP has been sent to your email address.'
+        : 'OTP generated successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyUserLoginOtp = async (req, res, next) => {
+  try {
+    const result = await authService.verifyUserLoginOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: 'OTP verified. User logged in successfully.',
       data: result,
     });
   } catch (err) {
@@ -52,12 +108,68 @@ const registerDriver = async (req, res, next) => {
   }
 };
 
+const requestDriverRegisterOtp = async (req, res, next) => {
+  try {
+    const result = await authService.requestDriverRegisterOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: result.emailSent
+        ? 'OTP has been sent to your email address.'
+        : 'OTP generated successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyDriverRegisterOtp = async (req, res, next) => {
+  try {
+    const result = await authService.verifyDriverRegisterOtp(req.body);
+    res.status(201).json({
+      success: true,
+      message: 'OTP verified. Driver registered successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const loginDriver = async (req, res, next) => {
   try {
     const result = await authService.loginDriver(req.body);
     res.status(200).json({
       success: true,
       message: 'Driver logged in successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const requestDriverLoginOtp = async (req, res, next) => {
+  try {
+    const result = await authService.requestDriverLoginOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: result.emailSent
+        ? 'OTP has been sent to your email address.'
+        : 'OTP generated successfully.',
+      data: result,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const verifyDriverLoginOtp = async (req, res, next) => {
+  try {
+    const result = await authService.verifyDriverLoginOtp(req.body);
+    res.status(200).json({
+      success: true,
+      message: 'OTP verified. Driver logged in successfully.',
       data: result,
     });
   } catch (err) {
@@ -96,10 +208,18 @@ const updateDriverAvailability = async (req, res, next) => {
 
 module.exports = {
   registerUser,
+  requestUserRegisterOtp,
+  verifyUserRegisterOtp,
   loginUser,
+  requestUserLoginOtp,
+  verifyUserLoginOtp,
   getUserProfile,
   registerDriver,
+  requestDriverRegisterOtp,
+  verifyDriverRegisterOtp,
   loginDriver,
+  requestDriverLoginOtp,
+  verifyDriverLoginOtp,
   getDriverProfile,
   updateDriverAvailability,
 };

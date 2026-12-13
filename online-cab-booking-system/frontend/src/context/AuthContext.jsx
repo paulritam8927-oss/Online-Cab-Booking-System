@@ -96,8 +96,28 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  const requestUserRegisterOtp = async (payload) => {
+    return authService.requestUserRegisterOtp(payload);
+  };
+
+  const verifyUserRegisterOtp = async (payload) => {
+    const data = await authService.verifyUserRegisterOtp(payload);
+    establishSession(data.token, 'user', data.user);
+    return data.user;
+  };
+
   const loginUser = async (payload) => {
     const data = await authService.loginUser(payload);
+    establishSession(data.token, 'user', data.user);
+    return data.user;
+  };
+
+  const requestUserLoginOtp = async (payload) => {
+    return authService.requestUserLoginOtp(payload);
+  };
+
+  const verifyUserLoginOtp = async (payload) => {
+    const data = await authService.verifyUserLoginOtp(payload);
     establishSession(data.token, 'user', data.user);
     return data.user;
   };
@@ -108,8 +128,28 @@ export const AuthProvider = ({ children }) => {
     return data.driver;
   };
 
+  const requestDriverRegisterOtp = async (payload) => {
+    return authService.requestDriverRegisterOtp(payload);
+  };
+
+  const verifyDriverRegisterOtp = async (payload) => {
+    const data = await authService.verifyDriverRegisterOtp(payload);
+    establishSession(data.token, 'driver', data.driver);
+    return data.driver;
+  };
+
   const loginDriver = async (payload) => {
     const data = await authService.loginDriver(payload);
+    establishSession(data.token, 'driver', data.driver);
+    return data.driver;
+  };
+
+  const requestDriverLoginOtp = async (payload) => {
+    return authService.requestDriverLoginOtp(payload);
+  };
+
+  const verifyDriverLoginOtp = async (payload) => {
+    const data = await authService.verifyDriverLoginOtp(payload);
     establishSession(data.token, 'driver', data.driver);
     return data.driver;
   };
@@ -133,9 +173,17 @@ export const AuthProvider = ({ children }) => {
         socket,
         socketConnected,
         registerUser,
+        requestUserRegisterOtp,
+        verifyUserRegisterOtp,
         loginUser,
+        requestUserLoginOtp,
+        verifyUserLoginOtp,
         registerDriver,
+        requestDriverRegisterOtp,
+        verifyDriverRegisterOtp,
         loginDriver,
+        requestDriverLoginOtp,
+        verifyDriverLoginOtp,
         updateAccount,
         logout,
       }}

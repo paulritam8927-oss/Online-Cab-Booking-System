@@ -6,11 +6,14 @@ const jwt = require('jsonwebtoken');
 
 const config = require('../config/env');
 const { createAuthService } = require('../services/authService');
+const { createEmailService } = require('../services/emailService');
+const { createOtpService } = require('../services/otpService');
 const { createRideService } = require('../services/rideService');
 const { authenticate, requireRole } = require('../middleware/authMiddleware');
 const {
   validateUserRegister,
   validateDriverRegister,
+  validateOtpVerify,
   validateCreateRide,
 } = require('../middleware/validateMiddleware');
 const app = require('../app');
@@ -515,4 +518,403 @@ test('Validation middlewares enforce input constraints', () => {
 
   assert.equal(typeof authenticate, 'function');
   assert.equal(typeof requireRole, 'function');
+});
+
+test('AuthService OTP login: requests OTP, rejects wrong password/OTP, verifies and prevents replay', async () => {
+  let fakeNow = Date.now();
+  const db = createMockDb();
+  const otpService = createOtpService({
+    expiryMinutes: 5,
+    maxAttempts: 3,
+    resendCooldownSeconds: 30,
+    now: () => fakeNow,
+  });
+  const auth = createAuthService(db, otpService, { isConfigured: () => false });
+
+  await auth.registerUser({
+    name: 'OTP Rider',
+    email: 'otp@example.com',
+    phone: '9998887776',
+    password: 'password123',
+  });
+
+  // Wrong password rejected
+  await assert.rejects(
+    () => auth.requestUserLoginOtp({ email: 'otp@example.com', password: 'wrong' }),
+    /Invalid email or password/
+  );
+
+  // Request OTP succeeds
+  const reqRes = await auth.requestUserLoginOtp({
+    email: 'otp@example.com',
+    password: 'password123',
+  });
+  assert.equal(reqRes.otpRequired, true);
+  assert.equal(reqRes.email, 'otp@example.com');
+  assert.match(reqRes.devOtp, /^\d{6}$/);
+
+  // Immediate resend blocked by cooldown
+  await assert.rejects(
+    () => auth.requestUserLoginOtp({ email: 'otp@example.com', password: 'password123' }),
+    /Please wait/
+  );
+
+  // Wrong OTP rejected with remaining attempts
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: '000000' }),
+    /Invalid OTP/
+  );
+
+  // Valid OTP returns JWT and user profile
+  const verified = await auth.verifyUserLoginOtp({
+    email: 'otp@example.com',
+    otp: reqRes.devOtp,
+  });
+  assert.ok(verified.token);
+  assert.equal(verified.user.email, 'otp@example.com');
+  assert.equal(verified.user.role, 'user');
+
+  // Replaying same OTP fails
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: reqRes.devOtp }),
+    /No OTP found/
+  );
+
+  // Advance clock past cooldown, test max attempts lockout
+  fakeNow += 31 * 1000;
+  const reqRes2 = await auth.requestUserLoginOtp({
+    email: 'otp@example.com',
+    password: 'password123',
+  });
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: '111111' }),
+    /2 attempt/
+  );
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: '111111' }),
+    /1 attempt/
+  );
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: '111111' }),
+    /Too many invalid OTP attempts/
+  );
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: reqRes2.devOtp }),
+    /No OTP found/
+  );
+
+  // Advance clock past cooldown, test expiry
+  fakeNow += 31 * 1000;
+  const reqRes3 = await auth.requestUserLoginOtp({
+    email: 'otp@example.com',
+    password: 'password123',
+  });
+  fakeNow += 6 * 60 * 1000;
+  await assert.rejects(
+    () => auth.verifyUserLoginOtp({ email: 'otp@example.com', otp: reqRes3.devOtp }),
+    /expired/
+  );
+});
+
+test('validateOtpVerify rejects malformed OTPs and accepts 6 digits', () => {
+  let badErr = null;
+  validateOtpVerify({ body: { email: 'a@b.com', otp: '1234' } }, {}, (err) => {
+    badErr = err;
+  });
+  assert.ok(badErr);
+  assert.equal(badErr.statusCode, 400);
+
+  let okErr = null;
+  const req = { body: { email: 'A@B.COM', otp: '654321' } };
+  validateOtpVerify(req, {}, (err) => {
+    okErr = err || null;
+  });
+  assert.equal(okErr, null);
+  assert.equal(req.body.email, 'a@b.com');
+  assert.equal(req.body.otp, '654321');
+});
+
+test('EmailService (Brevo): sends transactional OTP email and surfaces API errors', async () => {
+  const calls = [];
+  const mockFetchOk = async (url, options) => {
+    calls.push({ url, options });
+    return {
+      ok: true,
+      json: async () => ({ messageId: '<msg-123>' }),
+    };
+  };
+
+  const brevo = createEmailService({
+    apiKey: 'xkeysib-test-key',
+    senderEmail: 'noreply@swiftcab.test',
+    senderName: 'SwiftCab',
+    fetchFn: mockFetchOk,
+  });
+
+  assert.equal(brevo.isConfigured(), true);
+  const res = await brevo.sendOtpEmail({
+    to: 'rider@example.com',
+    name: 'Alice <Rider>',
+    otp: '123456',
+    expiryMinutes: 5,
+  });
+  assert.equal(res.sent, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.brevo.com/v3/smtp/email');
+  assert.equal(calls[0].options.method, 'POST');
+  assert.equal(calls[0].options.headers['api-key'], 'xkeysib-test-key');
+
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.sender.email, 'noreply@swiftcab.test');
+  assert.equal(body.to[0].email, 'rider@example.com');
+  assert.match(body.subject, /123456/);
+  assert.match(body.htmlContent, /123456/);
+  assert.match(body.htmlContent, /Alice &lt;Rider&gt;/);
+
+  const brevoFail = createEmailService({
+    apiKey: 'xkeysib-test-key',
+    senderEmail: 'noreply@swiftcab.test',
+    fetchFn: async () => ({
+      ok: false,
+      status: 401,
+      statusText: 'Unauthorized',
+      json: async () => ({ message: 'Invalid API key' }),
+    }),
+  });
+
+  await assert.rejects(
+    () => brevoFail.sendOtpEmail({ to: 'rider@example.com', name: 'Alice', otp: '123456' }),
+    /Invalid API key/
+  );
+});
+
+test('AuthService OTP login with Brevo: hides devOtp, sends email, and clears OTP on send failure', async () => {
+  const db = createMockDb();
+  const otpService = createOtpService({
+    expiryMinutes: 5,
+    maxAttempts: 3,
+    resendCooldownSeconds: 30,
+  });
+  let sentPayload = null;
+  let shouldFail = false;
+
+  const mockEmailService = {
+    isConfigured: () => true,
+    sendOtpEmail: async (payload) => {
+      if (shouldFail) {
+        throw new Error('Brevo unavailable');
+      }
+      sentPayload = payload;
+      return { sent: true };
+    },
+  };
+
+  const auth = createAuthService(db, otpService, mockEmailService);
+
+  await auth.registerUser({
+    name: 'Brevo Rider',
+    email: 'brevo@example.com',
+    phone: '8887776665',
+    password: 'password123',
+  });
+
+  // If sending fails, OTP is cleared so user can retry immediately
+  shouldFail = true;
+  await assert.rejects(
+    () => auth.requestUserLoginOtp({ email: 'brevo@example.com', password: 'password123' }),
+    /Brevo unavailable/
+  );
+
+  // Retry succeeds immediately (not blocked by resend cooldown) and does not leak devOtp
+  shouldFail = false;
+  const reqRes = await auth.requestUserLoginOtp({
+    email: 'brevo@example.com',
+    password: 'password123',
+  });
+  assert.equal(reqRes.otpRequired, true);
+  assert.equal(reqRes.emailSent, true);
+  assert.equal(reqRes.devOtp, undefined);
+  assert.equal(sentPayload.to, 'brevo@example.com');
+  assert.equal(sentPayload.name, 'Brevo Rider');
+  assert.match(sentPayload.otp, /^\d{6}$/);
+
+  const verified = await auth.verifyUserLoginOtp({
+    email: 'brevo@example.com',
+    otp: sentPayload.otp,
+  });
+  assert.ok(verified.token);
+  assert.equal(verified.user.email, 'brevo@example.com');
+});
+
+test('AuthService driver OTP login with Brevo: isolates user/driver OTPs sharing the same email', async () => {
+  const db = createMockDb();
+  const otpService = createOtpService({
+    expiryMinutes: 5,
+    maxAttempts: 3,
+    resendCooldownSeconds: 30,
+  });
+  const sentEmails = [];
+  const mockEmailService = {
+    isConfigured: () => true,
+    sendOtpEmail: async (payload) => {
+      sentEmails.push(payload);
+      return { sent: true };
+    },
+  };
+
+  const auth = createAuthService(db, otpService, mockEmailService);
+
+  await auth.registerUser({
+    name: 'Shared Rider',
+    email: 'shared@example.com',
+    phone: '9111111111',
+    password: 'password123',
+  });
+  await auth.registerDriver({
+    name: 'Shared Driver',
+    email: 'shared@example.com',
+    phone: '9222222222',
+    password: 'password123',
+    vehicleNumber: 'KA-01-SH-1234',
+    vehicleType: 'Sedan',
+  });
+
+  // Wrong password rejected for driver
+  await assert.rejects(
+    () => auth.requestDriverLoginOtp({ email: 'shared@example.com', password: 'wrong' }),
+    /Invalid email or password/
+  );
+
+  // Both user and driver can request OTP independently without cooldown collision
+  const userOtpRes = await auth.requestUserLoginOtp({
+    email: 'shared@example.com',
+    password: 'password123',
+  });
+  const driverOtpRes = await auth.requestDriverLoginOtp({
+    email: 'shared@example.com',
+    password: 'password123',
+  });
+
+  assert.equal(userOtpRes.emailSent, true);
+  assert.equal(userOtpRes.devOtp, undefined);
+  assert.equal(driverOtpRes.emailSent, true);
+  assert.equal(driverOtpRes.devOtp, undefined);
+  assert.equal(sentEmails.length, 2);
+
+  const userOtp = sentEmails[0].otp;
+  const driverOtp = sentEmails[1].otp;
+
+  // Driver OTP verifies driver and returns vehicle + role: 'driver'
+  const verifiedDriver = await auth.verifyDriverLoginOtp({
+    email: 'shared@example.com',
+    otp: driverOtp,
+  });
+  assert.ok(verifiedDriver.token);
+  assert.equal(verifiedDriver.driver.role, 'driver');
+  assert.equal(verifiedDriver.driver.vehicle.vehicleNumber, 'KA-01-SH-1234');
+
+  // Replaying driver OTP fails
+  await assert.rejects(
+    () => auth.verifyDriverLoginOtp({ email: 'shared@example.com', otp: driverOtp }),
+    /No OTP found/
+  );
+
+  // User OTP is still valid and unaffected
+  const verifiedUser = await auth.verifyUserLoginOtp({
+    email: 'shared@example.com',
+    otp: userOtp,
+  });
+  assert.ok(verifiedUser.token);
+  assert.equal(verifiedUser.user.role, 'user');
+});
+
+test('AuthService user & driver registration OTP: creates account only after OTP verification', async () => {
+  const db = createMockDb();
+  const otpService = createOtpService({
+    expiryMinutes: 5,
+    maxAttempts: 3,
+    resendCooldownSeconds: 30,
+  });
+  const sentEmails = [];
+  const mockEmailService = {
+    isConfigured: () => true,
+    sendOtpEmail: async (payload) => {
+      sentEmails.push(payload);
+      return { sent: true };
+    },
+  };
+
+  const auth = createAuthService(db, otpService, mockEmailService);
+
+  // User requests registration OTP -> NOT saved in DB yet
+  const uReq = await auth.requestUserRegisterOtp({
+    name: 'New Rider',
+    email: 'newrider@example.com',
+    phone: '9333333333',
+    password: 'password123',
+  });
+  assert.equal(uReq.otpRequired, true);
+  assert.equal(uReq.emailSent, true);
+  assert.equal(uReq.devOtp, undefined);
+  assert.equal(db.state.users.length, 0);
+
+  // Wrong OTP does not create user
+  await assert.rejects(
+    () => auth.verifyUserRegisterOtp({ email: 'newrider@example.com', otp: '000000' }),
+    /Invalid OTP/
+  );
+  assert.equal(db.state.users.length, 0);
+
+  // Valid OTP creates user with hashed password and returns token
+  const uVerified = await auth.verifyUserRegisterOtp({
+    email: 'newrider@example.com',
+    otp: sentEmails[0].otp,
+  });
+  assert.ok(uVerified.token);
+  assert.equal(uVerified.user.email, 'newrider@example.com');
+  assert.equal(db.state.users.length, 1);
+  assert.equal(await bcrypt.compare('password123', db.state.users[0].password), true);
+
+  // Duplicate email rejected before sending another OTP
+  await assert.rejects(
+    () =>
+      auth.requestUserRegisterOtp({
+        name: 'Dup Rider',
+        email: 'newrider@example.com',
+        phone: '9444444444',
+        password: 'password123',
+      }),
+    /already exists/
+  );
+
+  // Driver requests registration OTP -> NOT saved in DB yet
+  const dReq = await auth.requestDriverRegisterOtp({
+    name: 'New Driver',
+    email: 'newdriver@example.com',
+    phone: '9555555555',
+    password: 'password123',
+    vehicleNumber: 'KA-02-DR-4321',
+    vehicleType: 'SUV',
+  });
+  assert.equal(dReq.otpRequired, true);
+  assert.equal(dReq.emailSent, true);
+  assert.equal(dReq.devOtp, undefined);
+  assert.equal(db.state.drivers.length, 0);
+
+  // Valid OTP creates driver + vehicle atomically
+  const dVerified = await auth.verifyDriverRegisterOtp({
+    email: 'newdriver@example.com',
+    otp: sentEmails[1].otp,
+  });
+  assert.ok(dVerified.token);
+  assert.equal(dVerified.driver.role, 'driver');
+  assert.equal(dVerified.driver.vehicle.vehicleNumber, 'KA-02-DR-4321');
+  assert.equal(db.state.drivers.length, 1);
+  assert.equal(db.state.vehicles.length, 1);
+
+  // Replaying registration OTP fails
+  await assert.rejects(
+    () => auth.verifyDriverRegisterOtp({ email: 'newdriver@example.com', otp: sentEmails[1].otp }),
+    /No OTP found/
+  );
 });

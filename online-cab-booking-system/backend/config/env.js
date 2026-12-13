@@ -19,6 +19,16 @@ const config = {
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET || 'dev_fallback_secret_change_in_production',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  otpExpiryMinutes: Number(process.env.OTP_EXPIRY_MINUTES) || 5,
+  otpMaxAttempts: Number(process.env.OTP_MAX_ATTEMPTS) || 5,
+  otpResendCooldownSeconds: Number(process.env.OTP_RESEND_COOLDOWN_SECONDS) || 30,
+  otpDebugResponse:
+    process.env.OTP_DEBUG_RESPONSE === 'true' ||
+    (process.env.OTP_DEBUG_RESPONSE !== 'false' &&
+      (process.env.NODE_ENV || 'development') !== 'production'),
+  brevoApiKey: (process.env.BREVO_API_KEY || '').trim(),
+  brevoSenderEmail: (process.env.BREVO_SENDER_EMAIL || '').trim(),
+  brevoSenderName: (process.env.BREVO_SENDER_NAME || 'SwiftCab').trim(),
 };
 
 module.exports = config;

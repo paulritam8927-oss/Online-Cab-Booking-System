@@ -2,6 +2,7 @@ const { AppError } = require('./errorMiddleware');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^[+]?[\d\s\-()]{7,20}$/;
+const OTP_REGEX = /^\d{6}$/;
 
 const cleanString = (val) => (typeof val === 'string' ? val.trim() : '');
 
@@ -74,6 +75,21 @@ const validateLogin = (req, _res, next) => {
   return next();
 };
 
+const validateOtpVerify = (req, _res, next) => {
+  const email = cleanString(req.body.email).toLowerCase();
+  const otp = cleanString(req.body.otp);
+
+  if (!EMAIL_REGEX.test(email)) {
+    return next(new AppError('Please provide a valid email address.', 400));
+  }
+  if (!OTP_REGEX.test(otp)) {
+    return next(new AppError('Please provide a valid 6-digit OTP.', 400));
+  }
+
+  req.body = { email, otp };
+  return next();
+};
+
 const validateCreateRide = (req, _res, next) => {
   const pickupLocation = cleanString(req.body.pickupLocation);
   const destinationLocation = cleanString(req.body.destinationLocation);
@@ -105,6 +121,7 @@ module.exports = {
   validateUserRegister,
   validateDriverRegister,
   validateLogin,
+  validateOtpVerify,
   validateCreateRide,
   validateRideStatusUpdate,
 };

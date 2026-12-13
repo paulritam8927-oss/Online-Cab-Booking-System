@@ -19,6 +19,14 @@ services:
         value: 7d
       - key: CLIENT_URL
         sync: false # Set to your Render frontend URL, e.g. https://cab-booking-frontend.onrender.com
+      - key: OTP_DEBUG_RESPONSE
+        value: "false"
+      - key: BREVO_API_KEY
+        sync: false # Paste your Brevo API key (xkeysib-...)
+      - key: BREVO_SENDER_EMAIL
+        sync: false # Verified sender email in Brevo
+      - key: BREVO_SENDER_NAME
+        value: SwiftCab
 
   # Frontend React Static Site
   - type: web
